@@ -12,30 +12,20 @@ A Go tool that automatically adds `[[]]` wiki-style links to file references in 
 
 ```bash
 # Basic usage - scan current directory
-go run obsidian-linker/
+cd obsidian-linker && go run .
 
 # Scan a specific vault path
-go run obsidian-linker/ /path/to/vault
-
-# Dry run (preview changes without writing)
-go run obsidian-linker/ /path/to/vault -dry-run
-
-# Ignore specific files/globs
-go run obsidian-linker/ /path/to/vault -ignore docs/archives
+cd obsidian-linker && go run . -r /path/to/vault
 ```
 
 ## Options
 
-- `-path <dir>`: Directory to scan (default: current directory)
-- `--dry-run`: Preview without modifying files
-- `-ignore <glob>`: Comma-separated list of glob patterns to ignore (e.g., "docs/*,.cache")
+- `-r <dir>`: Directory to scan (default: current directory)
 
 ## Output
 
-The tool prints a summary of:
-- Files found in the structure
-- References detected to other files
-- Any changes made (or preview in dry-run mode)
+The tool prints:
+- "Scan completed with links converted" upon successful completion
 
 ## Requirements
 
