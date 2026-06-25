@@ -35,10 +35,8 @@ func (r *Report) String() string {
 	b.WriteString("Scan completed with " + intToString(r.Scanner) + " links detected\n")
 	b.WriteString("--- Links: ---\n")
 	for _, m := range r.Mappings[:min(5, len(r.Mappings))] {
-		b.WriteString("  [" + m.Path + "]\n    Pattern: " + m.Pattern + "\n")
-		if m.Line > 0 {
-			b.WriteString("    Line: " + intToString(m.Line) + "\n")
-		}
+		link := "[[" + m.Path + "]]"
+		b.WriteString("  " + link + "\n")
 	}
 	return b.String()
 }

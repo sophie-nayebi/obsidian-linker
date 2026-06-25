@@ -43,7 +43,7 @@ func FindLinks(files []*FileInfo) ([]*FileRef, error) {
 			continue
 		}
 		baseName := string(f.Name)
-		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "[^a-zA-Z0-9.]")
+		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "([^a-zA-Z0-9]|$)")
 		if pattern.MatchString(newContent) {
 			replacement := "[[" + baseName + "]]"
 			newContent = pattern.ReplaceAllString(newContent, replacement)
