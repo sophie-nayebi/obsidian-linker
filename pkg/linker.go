@@ -55,9 +55,9 @@ func FindLinks(files []*FileInfo) ([]*FileRef, error) {
 
 var DryRun = true
 
-func WriteFile(path string, content []byte) error {
-	if DryRun == true {
-		return nil
+func WriteFile(dryRun bool, path string, content []byte) error {
+	if !dryRun {
+		return os.WriteFile(path, content, 0644)
 	}
-	return os.WriteFile(path, content, 0644)
+	return nil
 }

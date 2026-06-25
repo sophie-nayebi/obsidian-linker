@@ -96,7 +96,7 @@ func TestWriteFileDryRun(t *testing.T) {
 	tmpFile := t.TempDir() + "/test.md"
 	testContent := []byte("# Test Header")
 	
-	err := WriteFile(tmpFile, testContent)
+	err := WriteFile(DryRun, tmpFile, testContent)
 	if err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}
@@ -113,10 +113,10 @@ func TestWriteFileApply(t *testing.T) {
 	tmpFile := tmpDir + "/test.md"
 	os.WriteFile(tmpFile, []byte("# Old"), 0644)
 	
-	DryRun = false // Enable writes for test
-	defer func() { DryRun = true }() // Restore
+	DryRun = false
+	defer func() { DryRun = true }()
 	
-	err := WriteFile(tmpFile, []byte("# New"))
+	err := WriteFile(DryRun, tmpFile, []byte("# New"))
 	if err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}

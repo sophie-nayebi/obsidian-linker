@@ -122,9 +122,9 @@ func TestIntegrationWriteChanges(t *testing.T) {
 	
 	replacement := []byte("# New content\nAfter replacement")
 	pkg.DryRun = false
-	defer func() { pkg.DryRun = true }()
+	defer func() { pkg.DryRun = pkg.DryRun }()
 	
-	err := pkg.WriteFile(tmpFile, replacement)
+	err := pkg.WriteFile(pkg.DryRun, tmpFile, replacement)
 	if err != nil {
 		t.Fatalf("WriteFile failed: %v", err)
 	}

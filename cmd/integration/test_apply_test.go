@@ -32,11 +32,10 @@ func TestApplyWritesFiles(t *testing.T) {
 		t.Fatal("File should exist before apply: ", err)
 	}
 	
-	// Disable dry run
-	pkg.DryRun = false
-	
 	// Write the file
-	err = pkg.WriteFile(filepath.Join(tmpDir, "test.md"), refs[0].Content)
+	pkg.DryRun = false
+	defer func() { pkg.DryRun = pkg.DryRun }()
+	err = pkg.WriteFile(pkg.DryRun, filepath.Join(tmpDir, "test.md"), refs[0].Content)
 	if err != nil {
 		t.Fatal("Write failed: ", err)
 	}

@@ -25,7 +25,8 @@ cd obsidian-linker && go run . -r /path/to/vault
 ## Output
 
 The tool prints:
-- "Scan completed with links converted" upon successful completion
+- "Scan completed with X links detected" followed by a list of converted `[[filename]]` links (up to 5 shown)
+- Use `--apply` to actually write the modified files (default: files are modified)
 
 ## Requirements
 

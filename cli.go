@@ -10,15 +10,18 @@ import (
 
 func main() {
 	var rootPath string
-	
-	for i, arg := range os.Args[1:] {
-		if arg == "-r" || arg == "--r" {
-			rootPath = os.Args[1+i+1]
-		} else if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--apply") {
-			fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
-			os.Exit(1)
+		apply := false
+		
+		for i, arg := range os.Args[1:] {
+			if arg == "-r" || arg == "--r" {
+				rootPath = os.Args[1+i+1]
+			} else if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--apply") {
+				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
+				os.Exit(1)
+			} else if arg == "--apply" {
+				apply = true
+			}
 		}
-	}
 	
 	if rootPath == "" {
 		rootPath = "."
@@ -48,17 +51,16 @@ func main() {
 		report.AddMapping(mapping)
 	}
 	
-	if pkg.DryRun {
-		fmt.Println("Dry run enabled, no files were modified")
-	} else {
+	if apply {
+		pkg.DryRun = false
 		for _, ref := range refs {
-			err := pkg.WriteFile(ref.Path, ref.Content)
+			err := pkg.WriteFile(pkg.DryRun, ref.Path, ref.Content)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "Error writing %s: %v\n", ref.Path, err)
 				os.Exit(1)
 			}
 		}
 	}
-	
+
 	fmt.Print(report.String())
 }
