@@ -104,19 +104,19 @@ func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string
 }
 
 // benchmarkCachedRegexLinks runs the cached-regex approach on the vault.
-// For each file, matches ALL N patterns against the content (realistic scenario).
-// This simulates the O(n²) check-all-patterns-per-file approach.
-func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string) {
+// For each file, checks its OWN pattern against the content (matching actual FindLinks behavior).
+// This is O(N) total work — same as Aho-Corasick but with N separate regex matches.
+func benchmarkCachedRegexLinks(b *testing.B, vaultDir string) {
 	files, err := Scan(vaultDir)
 	if err != nil {
 		b.Fatalf("Scan failed: %v", err)
 	}
 
-	// Build compiled patterns map with ALL patterns
-	compiledPatterns := make([]*regexp.Regexp, len(filenames))
-	for i, fn := range filenames {
-		safeName := sanitizeNameForRegex(fn)
-		compiledPatterns[i] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
+	// Build compiled patterns map
+	compiledPatterns := make(map[string]*regexp.Regexp)
+	for _, f := range files {
+		safeName := sanitizeNameForRegex(f.Name)
+		compiledPatterns[safeName] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
 	}
 
 	b.ResetTimer()
@@ -131,9 +131,10 @@ func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string
 				continue
 			}
 
-			// Check ALL patterns against this file's content — O(n) per file
-			for _, p := range compiledPatterns {
-				p.MatchString(newContent)
+			// Check only this file's own pattern — O(1) per file
+			pattern := compiledPatterns[sanitizeNameForRegex(f.Name)]
+			if pattern != nil {
+				pattern.MatchString(newContent)
 			}
 		}
 	}
@@ -141,7 +142,7 @@ func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string
 
 // benchmarkFullFindLinksInline runs the inline approach (compiles regex per-file).
 func benchmarkFullFindLinksInline(b *testing.B, vaultDir string) {
-files, err := Scan(vaultDir)
+	files, err := Scan(vaultDir)
 	if err != nil {
 		b.Fatalf("Scan failed: %v", err)
 	}
@@ -181,7 +182,7 @@ func BenchmarkIntegration_SmallVault_100Files(b *testing.B) {
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir, filenames)
+		benchmarkCachedRegexLinks(b, testDir)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
@@ -204,7 +205,7 @@ func BenchmarkIntegration_MediumVault_500Files(b *testing.B) {
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir, filenames)
+		benchmarkCachedRegexLinks(b, testDir)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
@@ -227,7 +228,7 @@ func BenchmarkIntegration_LargeVault_2000Files(b *testing.B) {
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir, filenames)
+		benchmarkCachedRegexLinks(b, testDir)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
