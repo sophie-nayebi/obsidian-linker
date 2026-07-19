@@ -2,6 +2,7 @@ package pkg
 
 import (
 	"bytes"
+	"fmt"
 )
 
 type Report struct {
@@ -29,7 +30,7 @@ func (r *Report) AddMapping(m Mapping) {
 	r.Mappings = append(r.Mappings, m)
 }
 
-func intToString(i int) string { return string(rune('0') + rune(i%10)) }
+func intToString(i int) string { return fmt.Sprintf("%d", i) }
 func (r *Report) String() string {
 	var b bytes.Buffer
 	b.WriteString("Scan completed with " + intToString(r.Scanner) + " links detected\n")

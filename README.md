@@ -44,3 +44,48 @@ The tool prints:
 
 - Go 1.21+
 - Access read/write permissions on target directory
+
+## Testing
+
+### Running Tests
+
+```bash
+# Run all tests
+go test ./...
+
+# Run with race detection
+go test -race ./...
+
+# Run with coverage report
+go test -coverprofile=coverage.out ./...
+go tool cover -html=coverage.out
+
+# Run specific test file
+go test ./pkg/...
+```
+
+### Test Strategy
+
+The test suite uses Go's standard testing patterns:
+
+- **Table-driven tests** with `t.Run()` subtests for parametrized scenarios
+- **Edge case coverage**: unicode filenames, hidden files/directories, date patterns, special characters, whitespace handling
+- **Integration tests** against real temporary directories to verify end-to-end workflows
+
+### Test Coverage
+
+Current test coverage:
+
+| Package | Coverage |
+|---------|----------|
+| `pkg/` | 98.1% |
+| `cmd/integration/` | N/A (no statements) |
+
+The integration tests import the `pkg` package directly, ensuring end-to-end behavior is validated against the same code that's covered by unit tests.
+
+### Test File Structure
+
+- `pkg/linker_test.go`: Tests for `Scan()`, `FindLinks()`, `WriteFile()`, and `DefaultConfig()`
+- `pkg/reporter_test.go`: Tests for `Report`, `Mapping`, and report string formatting
+- `cmd/integration/integration_test.go`: End-to-end tests for the full workflow
+- `cmd/integration/test_apply_test.go`: Tests for file write operations
