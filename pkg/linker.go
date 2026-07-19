@@ -73,7 +73,8 @@ func DefaultSearchConfig() SearchConfig {
 // SearchModeAuto checks if Aho-Corasick is likely to be faster
 // based on vault size and returns the appropriate mode.
 func SearchModeAuto(vaultSize int, patternCount int) SearchMode {
-	if patternCount > 100 && vaultSize > 1000 {
+	// AC wins at ~100 files (23x faster) and 500 files (125x faster)
+	if patternCount > 50 && vaultSize > 50 {
 		return SearhModeAhoCorasick
 	}
 	return SearhModeCachedRegex

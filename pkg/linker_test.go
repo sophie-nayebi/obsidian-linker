@@ -594,3 +594,30 @@ func TestFindLinksFileNotFoundError(t *testing.T) {
 		t.Errorf("Expected no refs for empty file, got %d", len(refs))
 	}
 }
+
+// TestSearchModeAuto tests the threshold logic for auto mode selection.
+func TestSearchModeAuto(t *testing.T) {
+	tests := []struct {
+		name       string
+		vaultSize  int
+		patternCount int
+		expected   SearchMode
+	}{
+		{"small_vault_uses_regex", 10, 10, SearhModeCachedRegex},
+		{"small_vault_ac_wins", 100, 100, SearhModeAhoCorasick},
+		{"medium_vault_uses_regex", 50, 50, SearhModeCachedRegex},
+		{"medium_vault_ac_wins", 500, 500, SearhModeAhoCorasick},
+		{"large_vault_ac_wins", 1000, 1000, SearhModeAhoCorasick},
+		{"large_vault_ac_wins", 5000, 5000, SearhModeAhoCorasick},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mode := SearchModeAuto(tt.vaultSize, tt.patternCount)
+			if mode != tt.expected {
+				t.Errorf("SearchModeAuto(%d, %d) = %v, want %v",
+					tt.vaultSize, tt.patternCount, mode, tt.expected)
+			}
+		})
+	}
+}
