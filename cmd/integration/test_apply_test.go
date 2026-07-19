@@ -21,7 +21,7 @@ func TestApplyWritesFiles(t *testing.T) {
 	
 	// Scan and find links
 	files, _ := pkg.Scan(tmpDir)
-	refs, _ := pkg.FindLinks(files)
+	refs, _ := pkg.FindLinks(files, pkg.DefaultConfig())
 	if len(refs) == 0 {
 		t.Fatal("No refs found")
 	}

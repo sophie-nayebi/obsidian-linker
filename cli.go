@@ -11,19 +11,36 @@ import (
 func main() {
 	var rootPath string
 	var apply bool
+	var excludeDates bool
+	var datePattern string
 
 	args := os.Args[1:]
-	for i, arg := range args {
-		if arg == "-r" || arg == "--r" {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "-r", "--r":
 			if i+1 >= len(args) {
-				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
+				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply] [--exclude-dates] [--date-pattern <regex>]")
 				os.Exit(1)
 			}
 			rootPath = args[i+1]
-		} else if arg == "--apply" {
+			i++
+		case "--apply":
 			apply = true
-		} else if strings.HasPrefix(arg, "-") {
-			fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
+		case "--exclude-dates":
+			excludeDates = true
+		case "--date-pattern":
+			if i+1 >= len(args) {
+				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply] [--exclude-dates] [--date-pattern <regex>]")
+				os.Exit(1)
+			}
+			datePattern = args[i+1]
+			i++
+		default:
+			if strings.HasPrefix(args[i], "-") {
+				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply] [--exclude-dates] [--date-pattern <regex>]")
+				os.Exit(1)
+			}
+			fmt.Fprintf(os.Stderr, "Unknown file argument: %s\n", args[i])
 			os.Exit(1)
 		}
 	}
@@ -40,7 +57,15 @@ func main() {
 		os.Exit(1)
 	}
 
-	refs, err := pkg.FindLinks(files)
+	cfg := pkg.Config{
+		ExcludeDates: excludeDates,
+		DatePattern:  datePattern,
+	}
+	if cfg.DatePattern == "" {
+		cfg.DatePattern = "\\d{4}-\\d{2}-\\d{2}"
+	}
+
+	refs, err := pkg.FindLinks(files, cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error finding links: %v\n", err)
 		os.Exit(1)

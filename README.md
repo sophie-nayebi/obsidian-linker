@@ -19,12 +19,20 @@ cd obsidian-linker && go run . -r /path/to/vault
 
 # Apply changes to files
 go run . -r /path/to/vault --apply
+
+# Exclude dates from being linked
+go run . -r /path/to/vault --exclude-dates
+
+# Exclude custom date pattern
+go run . -r /path/to/vault --exclude-dates --date-pattern "\d{4}/\d{2}/\d{2}"
 ```
 
 ## Options
 
 - `-r <dir>`: Directory to scan (default: current directory)
 - `--apply`: Actually write the modified files (default: dry-run)
+- `--exclude-dates`: Skip linking dates in filenames (e.g., `2026-07-17`)
+- `--date-pattern <regex>`: Custom regex pattern for dates (default: `YYYY-MM-DD`)
 
 ## Output
 

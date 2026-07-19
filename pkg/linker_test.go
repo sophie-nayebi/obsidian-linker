@@ -39,21 +39,21 @@ func TestFindLinksWithText(t *testing.T) {
 	tmpDir := t.TempDir()
 	testContent := "# Testing\nSee note1 and docs guide\nLink to NoteOne"
 	os.WriteFile(tmpDir+"/note1.txt", []byte(testContent), 0644)
-	
+
 	files, _ := Scan(tmpDir)
 	if len(files) == 0 {
 		t.Fatal("Scan returned empty files")
 	}
-	
-	refs, err := FindLinks(files)
+
+	refs, err := FindLinks(files, DefaultConfig())
 	if err != nil {
 		t.Fatalf("FindLinks failed: %v", err)
 	}
-	
+
 	if len(refs) != 1 {
 		t.Errorf("Expected 1 file with links, got %d", len(refs))
 	}
-	
+
 	contentStr := string(refs[0].Content)
 	idx := strings.Index(contentStr, "[[note1]]")
 	if idx == -1 {
@@ -65,10 +65,10 @@ func TestFindLinksNoMatches(t *testing.T) {
 	tmpDir := t.TempDir()
 	testContent := "# No links here"
 	os.WriteFile(tmpDir+"/README.md", []byte(testContent), 0644)
-	
+
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files)
-	
+	refs, _ := FindLinks(files, DefaultConfig())
+
 	if len(refs) != 0 {
 		t.Errorf("Expected no files with links, got %d", len(refs))
 	}
@@ -78,10 +78,10 @@ func TestFindLinksCaseInsensitive(t *testing.T) {
 	tmpDir := t.TempDir()
 	testContent := "# Note\nSee NOTe1 for info and NoteOne"
 	os.WriteFile(tmpDir+"/Note1.txt", []byte(testContent), 0644)
-	
+
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files)
-	
+	refs, _ := FindLinks(files, DefaultConfig())
+
 	if len(refs) != 1 {
 		t.Errorf("Expected 1 file with links, got %d", len(refs))
 	}
@@ -140,10 +140,10 @@ func TestScanWithErrors(t *testing.T) {
 func TestFindLinksEmptyContent(t *testing.T) {
 	tmpDir := t.TempDir()
 	os.WriteFile(tmpDir+"/empty.md", []byte(""), 0644)
-	
+
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files)
-	
+	refs, _ := FindLinks(files, DefaultConfig())
+
 	if len(refs) != 0 {
 		t.Errorf("Expected no files from empty content, got %d", len(refs))
 	}
@@ -154,10 +154,10 @@ func TestFindLinksMultipleMatches(t *testing.T) {
 	testContent := "# Reference\nCheck note1 and Guide\nAlso see NoteTwo"
 	os.WriteFile(tmpDir+"/note1.txt", []byte(testContent), 0644)
 	os.WriteFile(tmpDir+"/note2.txt", []byte(testContent), 0644)
-	
+
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files)
-	
+	refs, _ := FindLinks(files, DefaultConfig())
+
 	if len(refs) < 1 {
 		t.Errorf("Expected at least one file with links")
 	}
@@ -165,5 +165,77 @@ func TestFindLinksMultipleMatches(t *testing.T) {
 	content := string(refs[0].Content)
 	if !strings.Contains(content, "[[note1]]") {
 		t.Error("Expected [[note1]] in content")
+	}
+}
+
+func TestFindLinksExcludeDates(t *testing.T) {
+	tmpDir := t.TempDir()
+	testContent := "# Reference\nCheck note1 and guide\nSee 2026-07-17 for date"
+	os.WriteFile(tmpDir+"/note1.txt", []byte(testContent), 0644)
+	os.WriteFile(tmpDir+"/2026-07-17.txt", []byte("Date note"), 0644)
+
+	files, _ := Scan(tmpDir)
+
+	cfg := DefaultConfig()
+	cfg.ExcludeDates = true
+	refs, err := FindLinks(files, cfg)
+	if err != nil {
+		t.Fatalf("FindLinks failed: %v", err)
+	}
+
+	if len(refs) != 1 {
+		t.Errorf("Expected 1 file with links (note1), got %d", len(refs))
+	}
+
+	contentStr := string(refs[0].Content)
+	if strings.Contains(contentStr, "[[2026-07-17]]") {
+		t.Error("Expected [[2026-07-17]] to be excluded")
+	}
+
+	idx := strings.Index(contentStr, "[[note1]]")
+	if idx == -1 {
+		t.Error("Expected [[note1]] link to be found")
+	}
+}
+
+func TestFindLinksExcludeDatesCustomPattern(t *testing.T) {
+	tmpDir := t.TempDir()
+	testContent := "# Reference\nCheck note1 and guide\nSee 2026-07-17, 20260717, and 2026/07/17 for dates"
+	os.WriteFile(tmpDir+"/note1.txt", []byte(testContent), 0644)
+	os.WriteFile(tmpDir+"/2026-07-17.txt", []byte("ISO date"), 0644)
+	os.WriteFile(tmpDir+"/20260717.txt", []byte("See 20260717"), 0644)
+
+	files, _ := Scan(tmpDir)
+
+cfg := Config{
+		ExcludeDates: true,
+		DatePattern:  "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+	}
+	refs, err := FindLinks(files, cfg)
+	if err != nil {
+		t.Fatalf("FindLinks failed: %v", err)
+	}
+
+	if len(refs) != 2 {
+		t.Errorf("Expected 2 files with links, got %d", len(refs))
+	}
+
+	for _, ref := range refs {
+		if ref.Name == "2026-07-17" {
+			t.Error("Expected 2026-07-17 to be excluded by pattern")
+		}
+	}
+}
+
+func TestFindLinksDefaultPattern(t *testing.T) {
+	tmpDir := t.TempDir()
+	os.WriteFile(tmpDir+"/note1.txt", []byte("Hello note1"), 0644)
+	os.WriteFile(tmpDir+"/2026-07-17.txt", []byte("Date note"), 0644)
+
+	files, _ := Scan(tmpDir)
+	refs, _ := FindLinks(files, DefaultConfig())
+
+	if len(refs) == 2 {
+		t.Error("Expected dates to NOT be excluded by default")
 	}
 }

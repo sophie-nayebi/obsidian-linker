@@ -10,6 +10,18 @@ import (
 type FileInfo struct { Path, Name string }
 type FileRef struct { Path, Name string; Content []byte }
 
+type Config struct {
+	ExcludeDates bool
+	DatePattern  string
+}
+
+func DefaultConfig() Config {
+	return Config{
+		ExcludeDates: false,
+		DatePattern:  "\\d{4}-\\d{2}-\\d{2}",
+	}
+}
+
 func Scan(path string) ([]*FileInfo, error) {
 	files := make([]*FileInfo, 0)
 	err := filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
@@ -37,7 +49,7 @@ func Scan(path string) ([]*FileInfo, error) {
 	return files, nil
 }
 
-func FindLinks(files []*FileInfo) ([]*FileRef, error) {
+func FindLinks(files []*FileInfo, cfg Config) ([]*FileRef, error) {
 	results := make([]*FileRef, 0)
 	for _, f := range files {
 		content, err := os.ReadFile(f.Path)
@@ -49,6 +61,14 @@ func FindLinks(files []*FileInfo) ([]*FileRef, error) {
 			continue
 		}
 		baseName := string(f.Name)
+
+		// Skip filenames matching date patterns
+		if cfg.ExcludeDates {
+			if dateRegex := regexp.MustCompile(cfg.DatePattern); dateRegex.MatchString(baseName) {
+				continue
+			}
+		}
+
 		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "\\b")
 		if pattern.MatchString(newContent) {
 			replacement := "[[" + baseName + "]]"
