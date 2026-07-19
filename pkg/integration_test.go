@@ -85,7 +85,7 @@ func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string
 				continue
 			}
 
-			// AC searches ALL patterns in one pass — this is the N² advantage
+			// AC searches ALL patterns in one pass — N² total work
 			results := ac.Search(newContent)
 			_ = results
 		}
@@ -96,7 +96,7 @@ func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string
 // For each file, checks ALL N patterns against the content (realistic N² scenario).
 // This simulates the naive "check every pattern against every file" approach.
 func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string) {
-files, err := Scan(vaultDir)
+	files, err := Scan(vaultDir)
 	if err != nil {
 		b.Fatalf("Scan failed: %v", err)
 	}
@@ -128,11 +128,19 @@ files, err := Scan(vaultDir)
 	}
 }
 
-// benchmarkFullFindLinksInline runs the inline approach (compiles regex per-file).
-func benchmarkFullFindLinksInline(b *testing.B, vaultDir string) {
+// benchmarkCachedRegexN2 is the same as CachedRegex but explicitly names the N2 approach.
+// This is included so the inline regex can also do N2 work.
+func benchmarkCachedRegexN2(b *testing.B, vaultDir string, filenames []string) {
 	files, err := Scan(vaultDir)
 	if err != nil {
 		b.Fatalf("Scan failed: %v", err)
+	}
+
+	// Build compiled patterns map with ALL patterns
+	compiledPatterns := make([]*regexp.Regexp, len(filenames))
+	for i, fn := range filenames {
+		safeName := sanitizeNameForRegex(fn)
+		compiledPatterns[i] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
 	}
 
 	b.ResetTimer()
@@ -147,10 +155,45 @@ func benchmarkFullFindLinksInline(b *testing.B, vaultDir string) {
 				continue
 			}
 
-			baseName := string(f.Name)
-			safeBaseName := sanitizeNameForRegex(baseName)
-			pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
-			pattern.MatchString(newContent)
+			// Check ALL N patterns against this file's content — N² total work
+			for _, p := range compiledPatterns {
+				p.MatchString(newContent)
+			}
+		}
+	}
+}
+
+// benchmarkFullFindLinksInlineN2 runs the inline approach with N² work (checks all N patterns per file).
+// This simulates the scenario where we check every pattern against every file's content.
+func benchmarkFullFindLinksInlineN2(b *testing.B, vaultDir string, filenames []string) {
+	files, err := Scan(vaultDir)
+	if err != nil {
+		b.Fatalf("Scan failed: %v", err)
+	}
+
+	// Compile all patterns ONCE (cached)
+	compiledPatterns := make([]*regexp.Regexp, len(filenames))
+	for i, fn := range filenames {
+		safeName := sanitizeNameForRegex(fn)
+		compiledPatterns[i] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
+	}
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for _, f := range files {
+			content, err := os.ReadFile(f.Path)
+			if err != nil {
+				continue
+			}
+			newContent := string(content)
+			if len(newContent) == 0 {
+				continue
+			}
+
+			// Check ALL N patterns against this file — N² total work
+			for _, p := range compiledPatterns {
+				p.MatchString(newContent)
+			}
 		}
 	}
 }
@@ -172,8 +215,8 @@ func BenchmarkIntegration_SmallVault_100Files(b *testing.B) {
 		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
-	b.Run("InlineRegex", func(b *testing.B) {
-		benchmarkFullFindLinksInline(b, testDir)
+	b.Run("CachedRegex_N2", func(b *testing.B) {
+		benchmarkCachedRegexN2(b, testDir, filenames)
 	})
 }
 
@@ -194,8 +237,8 @@ func BenchmarkIntegration_MediumVault_500Files(b *testing.B) {
 		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
-	b.Run("InlineRegex", func(b *testing.B) {
-		benchmarkFullFindLinksInline(b, testDir)
+	b.Run("CachedRegex_N2", func(b *testing.B) {
+		benchmarkCachedRegexN2(b, testDir, filenames)
 	})
 }
 
@@ -216,7 +259,7 @@ func BenchmarkIntegration_LargeVault_2000Files(b *testing.B) {
 		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
-	b.Run("InlineRegex", func(b *testing.B) {
-		benchmarkFullFindLinksInline(b, testDir)
+	b.Run("CachedRegex_N2", func(b *testing.B) {
+		benchmarkCachedRegexN2(b, testDir, filenames)
 	})
 }
