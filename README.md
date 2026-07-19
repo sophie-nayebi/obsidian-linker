@@ -1,57 +1,130 @@
 # ObsidianLinker
 
-A Go tool that automatically adds `[[filename]]` wiki-style links to file references in an Obsidian vault.
+A Go CLI tool that automatically converts raw filename references into Obsidian wiki-style `[[filename]]` links throughout your vault.
 
-## What it does
+> Scan: `"see my-note"` → Link: `[[my-note]]`
 
-- Scans through all files in a directory structure
-- Identifies references to other files (e.g., "see my-note.md")
-- Replaces raw filename references with `[[filename]]` format
+## What It Does
+
+- **Scans** all files recursively through your vault directory
+- **Detects** references to other files (e.g., `"see my-note"` when `my-note.md` exists)
+- **Replaces** raw filename mentions with `[[filename]]` format that Obsidian understands
 
 ## Usage
 
 ```bash
 # Scan current directory (dry-run by default)
-cd obsidian-linker && go run .
+go run .
 
 # Scan a specific vault path
-cd obsidian-linker && go run . -r /path/to/vault
+go run . -r /path/to/vault
 
 # Apply changes to files
 go run . -r /path/to/vault --apply
 
-# Exclude dates from being linked
+# Exclude date-based filenames from linking
 go run . -r /path/to/vault --exclude-dates
 
-# Exclude custom date pattern
-go run . -r /path/to/vault --exclude-dates --date-pattern "\d{4}/\d{2}/\d{2}"
+# Use custom date pattern (regex)
+go run . -r /path/to/vault --exclude-dates --date-pattern "\d{4}-\d{2}-\d{2}"
 ```
 
 ## Options
 
-- `-r <dir>`: Directory to scan (default: current directory)
-- `--apply`: Actually write the modified files (default: dry-run)
-- `--exclude-dates`: Skip linking dates in filenames (e.g., `2026-07-17`)
-- `--date-pattern <regex>`: Custom regex pattern for dates (default: `YYYY-MM-DD`)
+| Flag | Description |
+|---|---|
+| `-r <dir>` | Directory to scan. Defaults to current directory (`.`) |
+| `--apply` | Write changes to files. Default is dry-run (no changes) |
+| `--exclude-dates` | Skip linking filenames that match a date pattern |
+| `--date-pattern <regex>` | Custom regex for date exclusion (default: `YYYY-MM-DD`) |
+
+## How It Works
+
+```
+┌─────────────────────────────────────────────────┐
+│ 1. Scan                                          │
+│    • Walk the target directory recursively       │
+│    • Skip hidden files & directories (`.git`, etc.) │
+│    • Collect all file names (without extensions) │
+│    • Return list of FileInfo{Path, Name}         │
+├─────────────────────────────────────────────────┤
+│ 2. Find Links                                    │
+│    • Read each file's content                   │
+│    • Skip date-matched filenames (if enabled)    │
+│    • Search for case-insensitive filename refs   │
+│    • Wrap matches in [[filename]]               │
+│    • Return list of FileRef{Path, Content}       │
+├─────────────────────────────────────────────────┤
+│ 3. Report or Write                               │
+│    • Report: Print summary (links found + preview)│
+│    • Apply:  Write modified content to disk     │
+└─────────────────────────────────────────────────┘
+```
+
+**Example flow:**
+
+```
+my-vault/
+├── main.md          ← contains "see about and settings"
+├── about.md         ← reference target
+├── settings.md      ← reference target
+└── notes/
+    └── tips.md      ← reference target
+
+# Run with --apply
+go run . -r my-vault --apply
+
+# main.md now contains:
+# see [[about]] and [[settings]]
+```
 
 ## Output
 
-The tool prints:
-- "Scan completed with X links detected" followed by a list of converted `[[filename]]` links (up to 5 shown)
-- Use `--apply` to actually write the modified files
+The tool prints a scan summary:
+
+```
+Scan completed with 5 links detected
+--- Links: ---
+  [[about]]
+  [[settings]]
+  [[tips]]
+```
+
+Only the first 5 links are shown in the preview. Use `--apply` to persist changes.
 
 ## Requirements
 
 - Go 1.21+
-- Access read/write permissions on target directory
+- Read/write access to the target vault directory
+
+## Building
+
+```bash
+make build   # Build a Linux binary
+make install # Build and place binary in current dir
+make run     # Run with default settings
+```
+
+**Cross-compilation is supported** (e.g., for Linux on macOS via `GOOS=linux`).
+
+## Makefile Reference
+
+| Target | Description |
+|---|---|
+| `init` | Run `go mod tidy` |
+| `build` | Build a Linux binary (`obsidian-linker`) |
+| `install` | Same as `build` |
+| `run` | Run the tool in dry-run mode |
+| `lint` | Check formatting issues with `gofmt -l` |
+| `format` | Auto-fix formatting issues |
+| `test` | Run all tests with verbose output |
+| `help` | Show this help table |
 
 ## Testing
 
-### Running Tests
-
 ```bash
 # Run all tests
-go test ./...
+make test
 
 # Run with race detection
 go test -race ./...
@@ -59,33 +132,42 @@ go test -race ./...
 # Run with coverage report
 go test -coverprofile=coverage.out ./...
 go tool cover -html=coverage.out
-
-# Run specific test file
-go test ./pkg/...
 ```
-
-### Test Strategy
-
-The test suite uses Go's standard testing patterns:
-
-- **Table-driven tests** with `t.Run()` subtests for parametrized scenarios
-- **Edge case coverage**: unicode filenames, hidden files/directories, date patterns, special characters, whitespace handling
-- **Integration tests** against real temporary directories to verify end-to-end workflows
 
 ### Test Coverage
 
-Current test coverage:
-
 | Package | Coverage |
-|---------|----------|
+|---|---|
 | `pkg/` | 98.1% |
 | `cmd/integration/` | N/A (no statements) |
 
-The integration tests import the `pkg` package directly, ensuring end-to-end behavior is validated against the same code that's covered by unit tests.
+### Test Strategy
+
+- **Table-driven tests** using `t.Run()` for parametrized scenarios
+- **Edge cases**: Unicode filenames, hidden files/directories, date patterns, special characters, whitespace handling
+- **Integration tests** against real temporary directories to verify end-to-end workflows
 
 ### Test File Structure
 
-- `pkg/linker_test.go`: Tests for `Scan()`, `FindLinks()`, `WriteFile()`, and `DefaultConfig()`
-- `pkg/reporter_test.go`: Tests for `Report`, `Mapping`, and report string formatting
-- `cmd/integration/integration_test.go`: End-to-end tests for the full workflow
-- `cmd/integration/test_apply_test.go`: Tests for file write operations
+| File | Purpose |
+|---|---|
+| `pkg/linker_test.go` | `Scan()`, `FindLinks()`, `WriteFile()`, `DefaultConfig()` |
+| `pkg/reporter_test.go` | `Report`, `Mapping`, string formatting |
+| `cmd/integration/integration_test.go` | End-to-end workflows (nested dirs, multiple files, complete workflow) |
+| `cmd/integration/test_apply_test.go` | File write operations |
+
+## Integration Tests
+
+The integration test suite validates real-world vault scenarios:
+
+- `TestIntegrationScanAndFindLinks` — Basic link detection across flat directories
+- `TestIntegrationNestedDirectories` — Recursive scanning into deep subdirectories
+- `TestIntegrationFindLinksNoChanges` — Files with no references are skipped
+- `TestIntegrationMultipleFiles` — Multiple reference targets in one file
+- `TestIntegrationWriteChanges` — Writing modified content to disk
+- `TestIntegrationCompleteWorkflow` — Full scan → find → verify cycle
+- `TestIntegrationScanWithHiddenFiles` — Hidden directories (`.git`) are excluded
+
+## License
+
+MIT
