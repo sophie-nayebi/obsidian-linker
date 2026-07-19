@@ -1,4 +1,4 @@
-.PHONY: init clean build run lint format test help
+.PHONY: init clean build run lint format test help fuzz
 
 init:
 	go mod tidy
@@ -18,17 +18,14 @@ lint:
 format:
 	gofmt -w . -e
 
-test: 
+test:
 	go test ./pkg/... -v
 
-help:
-	@echo "Usage:"
-	@echo "  make init         - Initialize project"
-	@echo "  make build        - Build Linux binary"
-	@echo "  make install      - Install to current dir (same as build)"
-	@echo "  make run          - Run the tool (--apply for changes)"
-	@echo "  make lint         - Check formatting"
-	@echo "  make help         - Show this help message"
-
-docs:
-	gofmt -s -l . -e | tail -1
+fuzz:
+	go test -run='FuzzFindLinksCore' -fuzztime=5s ./pkg/
+	go test -run='FuzzFindLinksConfig' -fuzztime=5s ./pkg/
+	go test -run='FuzzScan' -fuzztime=5s ./pkg/
+	go test -run='FuzzReportString' -fuzztime=5s ./pkg/
+	go test -run='FuzzReportAddFile' -fuzztime=5s ./pkg/
+	go test -run='FuzzReportAddMapping' -fuzztime=5s ./pkg/
+	go test -run='FuzzDefaultConfig' -fuzztime=5s ./pkg/

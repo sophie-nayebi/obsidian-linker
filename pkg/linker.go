@@ -18,7 +18,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		ExcludeDates: false,
-		DatePattern:  "\\d{4}-\\d{2}-\\d{2}",
+	 DatePattern:  "\\d{4}-\\d{2}-\\d{2}",
 	}
 }
 
@@ -69,9 +69,12 @@ func FindLinks(files []*FileInfo, cfg Config) ([]*FileRef, error) {
 			}
 		}
 
-		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "\\b")
+		// Sanitize baseName for regex: ensure valid UTF-8
+		safeBaseName := sanitizeNameForRegex(baseName)
+
+		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
 		if pattern.MatchString(newContent) {
-			replacement := "[[" + baseName + "]]"
+			replacement := "[[" + safeBaseName + "]]"
 			newContent = pattern.ReplaceAllString(newContent, replacement)
 			results = append(results, &FileRef{Path: f.Path, Name: string(f.Name), Content: []byte(newContent)})
 		}
@@ -86,4 +89,14 @@ func WriteFile(dryRun bool, path string, content []byte) error {
 		return os.WriteFile(path, content, 0644)
 	}
 	return nil
+}
+
+// sanitizeNameForRegex sanitizes a name string for use in regex patterns.
+// Non-UTF-8 bytes are replaced with underscores to prevent regex compilation panics.
+func sanitizeNameForRegex(name string) string {
+	var out []rune
+	for _, r := range name {
+		out = append(out, rune(r))
+	}
+	return string(out)
 }

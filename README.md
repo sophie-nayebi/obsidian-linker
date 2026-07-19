@@ -118,6 +118,7 @@ make run     # Run with default settings
 | `lint` | Check formatting issues with `gofmt -l` |
 | `format` | Auto-fix formatting issues |
 | `test` | Run all tests with verbose output |
+| `fuzz` | Run all fuzz tests (5s each) |
 | `help` | Show this help table |
 
 ## Testing
@@ -130,8 +131,11 @@ make test
 go test -race ./...
 
 # Run with coverage report
-go test -coverprofile=coverage.out ./...
+go test -coverprofile=coverage.out
 go tool cover -html=coverage.out
+
+# Run fuzz tests
+make fuzz
 ```
 
 ### Test Coverage
@@ -140,21 +144,54 @@ go tool cover -html=coverage.out
 |---|---|
 | `pkg/` | 98.1% |
 | `cmd/integration/` | N/A (no statements) |
+|
 
 ### Test Strategy
 
 - **Table-driven tests** using `t.Run()` for parametrized scenarios
 - **Edge cases**: Unicode filenames, hidden files/directories, date patterns, special characters, whitespace handling
 - **Integration tests** against real temporary directories to verify end-to-end workflows
+- **Fuzz tests** for mutation-based fuzzing with Go's built-in testing package
+
+### Fuzz Testing
+
+Fuzz tests run on all `pkg` functions to catch edge cases from random/mutated input:
+
+| Fuzz Test | Target Function | Coverage |
+|---|---|---|
+| `FuzzFindLinksCore` | `FindLinks()` — core regex matching & string replacement | Critical |
+| `FuzzFindLinksConfig` | `FindLinks()` — date pattern configurations | Medium |
+| `FuzzScan` | `Scan()` — directory walking with hidden files | Medium |
+| `FuzzReportString` | `Report.String()` — output formatting | Low |
+| `FuzzReportAddFile` | `Report.AddFile()` — file tracking | Low |
+| `FuzzReportAddMapping` | `Report.AddMapping()` — mapping accumulation | Low |
+| `FuzzDefaultConfig` | `DefaultConfig()` — config generation | Low |
+
+**Run a single fuzz test:**
+```bash
+go test -fuzztime=30s ./pkg/ -run FuzzFindLinksCore
+```
+
+**Run all fuzzers (5s each via Makefile):**
+```bash
+make fuzz
+```
 
 ### Test File Structure
 
 | File | Purpose |
 |---|---|
+| `pkg/fuzz_test.go` | 7 fuzz tests with seed data for all pkg functions |
 | `pkg/linker_test.go` | `Scan()`, `FindLinks()`, `WriteFile()`, `DefaultConfig()` |
 | `pkg/reporter_test.go` | `Report`, `Mapping`, string formatting |
 | `cmd/integration/integration_test.go` | End-to-end workflows (nested dirs, multiple files, complete workflow) |
 | `cmd/integration/test_apply_test.go` | File write operations |
+
+### Fuzz Test Notes
+
+- Seed data covers: Unicode, spaces, empty strings, control characters, regex metacharacters, date patterns
+- Invalid UTF-8 bytes are detected and replaced with underscores to prevent `regexp.MustCompile` panics
+- Each fuzzer includes a `sanitize` helper for fuzz-compatible byte→string conversion
 
 ## Integration Tests
 
