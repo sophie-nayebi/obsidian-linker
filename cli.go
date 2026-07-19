@@ -10,23 +10,28 @@ import (
 
 func main() {
 	var rootPath string
-		apply := false
-		
-		for i, arg := range os.Args[1:] {
-			if arg == "-r" || arg == "--r" {
-				rootPath = os.Args[1+i+1]
-			} else if strings.HasPrefix(arg, "-") && !strings.HasPrefix(arg, "--apply") {
+	var apply bool
+
+	args := os.Args[1:]
+	for i, arg := range args {
+		if arg == "-r" || arg == "--r" {
+			if i+1 >= len(args) {
 				fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
 				os.Exit(1)
-			} else if arg == "--apply" {
-				apply = true
 			}
+			rootPath = args[i+1]
+		} else if arg == "--apply" {
+			apply = true
+		} else if strings.HasPrefix(arg, "-") {
+			fmt.Println("Usage: obsidian-linker [-r <directory>] [--apply]")
+			os.Exit(1)
 		}
-	
+	}
+
 	if rootPath == "" {
 		rootPath = "."
 	}
-	
+
 	report := pkg.NewReport()
 
 	files, err := pkg.Scan(rootPath)
@@ -50,7 +55,7 @@ func main() {
 		}
 		report.AddMapping(mapping)
 	}
-	
+
 	if apply {
 		pkg.DryRun = false
 		for _, ref := range refs {
@@ -60,6 +65,8 @@ func main() {
 				os.Exit(1)
 			}
 		}
+	} else {
+		pkg.DryRun = true
 	}
 
 	fmt.Print(report.String())

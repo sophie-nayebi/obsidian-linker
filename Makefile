@@ -7,7 +7,7 @@ clean:
 	rm -rf .gitignore go.sum
 
 build install: init
-	GOOS=linux CC=gcc GOARCH=x86_64 CGO_ENABLED=0 	CGO_LDFLAGS="-s"		go build -o obsidian-linker github.com/obsidian-linker/obsidian-linker/v1/cli
+	GOOS=linux CC=gcc GOARCH=x86_64 CGO_ENABLED=0 	CGO_LDFLAGS="-s"		go build -o obsidian-linker github.com/obsidian-linker/obsidian-linker
 
 run: 
 	./obsidian-linker

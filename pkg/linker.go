@@ -24,6 +24,9 @@ func Scan(path string) ([]*FileInfo, error) {
 		if strings.HasPrefix(info.Name(), ".") {
 			return filepath.SkipDir
 		}
+		if info.IsDir() {
+			return nil
+		}
 		baseName := strings.TrimSuffix(info.Name(), filepath.Ext(info.Name()))
 		files = append(files, &FileInfo{Path: p, Name: baseName})
 		return nil
@@ -37,13 +40,16 @@ func Scan(path string) ([]*FileInfo, error) {
 func FindLinks(files []*FileInfo) ([]*FileRef, error) {
 	results := make([]*FileRef, 0)
 	for _, f := range files {
-		content, _ := os.ReadFile(f.Path)
+		content, err := os.ReadFile(f.Path)
+		if err != nil {
+			return nil, err
+		}
 		newContent := string(content)
 		if len(newContent) == 0 {
 			continue
 		}
 		baseName := string(f.Name)
-		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "([^a-zA-Z0-9]|$)")
+		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(baseName) + "\\b")
 		if pattern.MatchString(newContent) {
 			replacement := "[[" + baseName + "]]"
 			newContent = pattern.ReplaceAllString(newContent, replacement)
