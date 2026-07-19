@@ -2,49 +2,38 @@ package pkg
 
 import (
 	"fmt"
-	"math/rand"
 	"os"
 	"path/filepath"
 	"regexp"
 	"testing"
 )
 
-// generateRealisticContent creates markdown-like content that references other vault files.
-// The number of cross-references scales with numFiles so that each file references
-// a significant fraction of the entire vault.
-func generateRealisticContent(numFiles, refsPerFile int) string {
-	if numFiles <= 0 || refsPerFile <= 0 {
+// generateRealisticContent creates markdown-like content that references ALL other vault files.
+// Every doc-NNNNNN file is mentioned in the content, simulating a fully-connected knowledge graph.
+func generateRealisticContent(numFiles int) string {
+	if numFiles <= 0 {
 		return ""
 	}
 
-	r := rand.New(rand.NewSource(42))
-
 	var sb string
 	sb = "## Overview\n\n"
-	sb += "This document discusses the following concepts and links to related notes:\n\n"
-	sb += "### Related Notes\n\n"
+	sb += "This document cross-references every note in the vault:\n\n"
+	sb += "### All Related Notes\n\n"
 
-	// Build a pool of doc names to reference
-	pool := make([]string, 0, numFiles)
+	// Each file references every other file (including itself)
 	for i := 0; i < numFiles; i++ {
-		pool = append(pool, fmt.Sprintf("doc-%06d", i))
-	}
-
-	// Write cross-references: randomly sample refsPerFile names (with replacement)
-	for i := 0; i < refsPerFile; i++ {
-		idx := r.Intn(len(pool))
-		sb += fmt.Sprintf("- See also [[%s]]\n", pool[idx])
+		sb += fmt.Sprintf("- See also [[doc-%06d]]\n", i)
 	}
 
 	sb += "\n### Summary\n\n"
-	sb += "These cross-references help build the knowledge graph across your vault.\n"
+	sb += "This note links to all notes in the vault to build the knowledge graph.\n"
 
 	return sb
 }
 
 // setupBenchmarkVault creates a realistic vault structure for benchmarking.
 // Returns the vault directory path and the list of file names used as patterns.
-func setupBenchmarkVault(b *testing.B, dir string, numFiles, refsPerFile, contentPerFile int) []string {
+func setupBenchmarkVault(b *testing.B, dir string, numFiles, contentPerFile int) []string {
 	filenames := make([]string, 0, numFiles)
 
 	subDirCount := 10
@@ -62,7 +51,7 @@ func setupBenchmarkVault(b *testing.B, dir string, numFiles, refsPerFile, conten
 			name := fmt.Sprintf("doc-%06d", f)
 			path := filepath.Join(subDir, name+".md")
 
-			content := generateRealisticContent(numFiles, refsPerFile)
+			content := generateRealisticContent(numFiles)
 			if len(content) > contentPerFile {
 				content = content[:contentPerFile]
 			}
@@ -75,7 +64,7 @@ func setupBenchmarkVault(b *testing.B, dir string, numFiles, refsPerFile, conten
 }
 
 // benchmarkAhoCorasickLinks runs the Aho-Corasick algorithm on the vault.
-// For each file, searches ALL N patterns in one pass (realistic scenario).
+// For each file, searches ALL N patterns in one pass (realistic N² scenario).
 func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string) {
 	files, err := Scan(vaultDir)
 	if err != nil {
@@ -96,7 +85,7 @@ func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string
 				continue
 			}
 
-			// AC searches ALL patterns in one pass
+			// AC searches ALL patterns in one pass — this is the N² advantage
 			results := ac.Search(newContent)
 			_ = results
 		}
@@ -104,19 +93,19 @@ func benchmarkAhoCorasickLinks(b *testing.B, vaultDir string, filenames []string
 }
 
 // benchmarkCachedRegexLinks runs the cached-regex approach on the vault.
-// For each file, checks its OWN pattern against the content (matching actual FindLinks behavior).
-// This is O(N) total work — same as Aho-Corasick but with N separate regex matches.
-func benchmarkCachedRegexLinks(b *testing.B, vaultDir string) {
-	files, err := Scan(vaultDir)
+// For each file, checks ALL N patterns against the content (realistic N² scenario).
+// This simulates the naive "check every pattern against every file" approach.
+func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string) {
+files, err := Scan(vaultDir)
 	if err != nil {
 		b.Fatalf("Scan failed: %v", err)
 	}
 
-	// Build compiled patterns map
-	compiledPatterns := make(map[string]*regexp.Regexp)
-	for _, f := range files {
-		safeName := sanitizeNameForRegex(f.Name)
-		compiledPatterns[safeName] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
+	// Build compiled patterns map with ALL patterns
+	compiledPatterns := make([]*regexp.Regexp, len(filenames))
+	for i, fn := range filenames {
+		safeName := sanitizeNameForRegex(fn)
+		compiledPatterns[i] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
 	}
 
 	b.ResetTimer()
@@ -131,10 +120,9 @@ func benchmarkCachedRegexLinks(b *testing.B, vaultDir string) {
 				continue
 			}
 
-			// Check only this file's own pattern — O(1) per file
-			pattern := compiledPatterns[sanitizeNameForRegex(f.Name)]
-			if pattern != nil {
-				pattern.MatchString(newContent)
+			// Check ALL N patterns against this file's content — N² total work
+			for _, p := range compiledPatterns {
+				p.MatchString(newContent)
 			}
 		}
 	}
@@ -167,22 +155,21 @@ func benchmarkFullFindLinksInline(b *testing.B, vaultDir string) {
 	}
 }
 
-// --- Integration Benchmarks: Small Vault (~100 files, ~10 refs/file) ---
+// --- Integration Benchmarks: Small Vault (~100 files, each references all 100) ---
 
 func BenchmarkIntegration_SmallVault_100Files(b *testing.B) {
 	testDir := b.TempDir()
 	numFiles := 100
-	refsPerFile := 10
 	contentPerFile := 1024 // bytes
 
-	filenames := setupBenchmarkVault(b, testDir, numFiles, refsPerFile, contentPerFile)
+	filenames := setupBenchmarkVault(b, testDir, numFiles, contentPerFile)
 
 	b.Run("AhoCorasick", func(b *testing.B) {
 		benchmarkAhoCorasickLinks(b, testDir, filenames)
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir)
+		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
@@ -190,22 +177,21 @@ func BenchmarkIntegration_SmallVault_100Files(b *testing.B) {
 	})
 }
 
-// --- Integration Benchmarks: Medium Vault (~500 files, ~20 refs/file) ---
+// --- Integration Benchmarks: Medium Vault (~500 files, each references all 500) ---
 
 func BenchmarkIntegration_MediumVault_500Files(b *testing.B) {
 	testDir := b.TempDir()
 	numFiles := 500
-	refsPerFile := 20
 	contentPerFile := 2048
 
-	filenames := setupBenchmarkVault(b, testDir, numFiles, refsPerFile, contentPerFile)
+	filenames := setupBenchmarkVault(b, testDir, numFiles, contentPerFile)
 
 	b.Run("AhoCorasick", func(b *testing.B) {
 		benchmarkAhoCorasickLinks(b, testDir, filenames)
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir)
+		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
@@ -213,22 +199,21 @@ func BenchmarkIntegration_MediumVault_500Files(b *testing.B) {
 	})
 }
 
-// --- Integration Benchmarks: Large Vault (~2000 files, ~50 refs/file) ---
+// --- Integration Benchmarks: Large Vault (~2000 files, each references all 2000) ---
 
 func BenchmarkIntegration_LargeVault_2000Files(b *testing.B) {
 	testDir := b.TempDir()
 	numFiles := 2000
-	refsPerFile := 50
 	contentPerFile := 4096
 
-	filenames := setupBenchmarkVault(b, testDir, numFiles, refsPerFile, contentPerFile)
+	filenames := setupBenchmarkVault(b, testDir, numFiles, contentPerFile)
 
 	b.Run("AhoCorasick", func(b *testing.B) {
 		benchmarkAhoCorasickLinks(b, testDir, filenames)
 	})
 
 	b.Run("CachedRegex", func(b *testing.B) {
-		benchmarkCachedRegexLinks(b, testDir)
+		benchmarkCachedRegexLinks(b, testDir, filenames)
 	})
 
 	b.Run("InlineRegex", func(b *testing.B) {
