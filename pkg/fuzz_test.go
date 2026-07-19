@@ -62,7 +62,7 @@ func FuzzFindLinksCore(f *testing.F) {
 		}
 
 		// Test with default config
-		refs, err := FindLinks(files, DefaultConfig())
+		refs, err := FindLinks(files, DefaultSearchConfig())
 		if err != nil {
 			return
 		}
@@ -92,10 +92,7 @@ func FuzzFindLinksCore(f *testing.F) {
 		}
 
 		// Test with custom date pattern configs - dates should be excluded
-		cfg := Config{
-			ExcludeDates: true,
-			DatePattern:  regexp.MustCompile("\\d{4}-\\d{2}-\\d{2}").String(),
-		}
+		cfg := SearchConfig{Config: Config{ExcludeDates: true, DatePattern: regexp.MustCompile("\\d{4}-\\d{2}-\\d{2}").String()}}
 
 		refs, err = FindLinks(files, cfg)
 		if err != nil {
@@ -147,10 +144,7 @@ func FuzzFindLinksConfig(f *testing.F) {
 			return
 		}
 
-		cfg := Config{
-			ExcludeDates: len(data) > 0,
-			DatePattern:  datePattern,
-		}
+		cfg := SearchConfig{Config: Config{ExcludeDates: len(data) > 0, DatePattern: datePattern}}
 
 		refs, err := FindLinks(files, cfg)
 		if err != nil {

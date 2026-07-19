@@ -18,7 +18,7 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		ExcludeDates: false,
-	 DatePattern:  "\\d{4}-\\d{2}-\\d{2}",
+		DatePattern:  "\\d{4}-\\d{2}-\\d{2}",
 	}
 }
 
@@ -28,11 +28,9 @@ func Scan(path string) ([]*FileInfo, error) {
 		if err != nil {
 			return err
 		}
-		// Skip the root directory itself
 		if p == path {
 			return nil
 		}
-		// Skip hidden files and directories
 		if strings.HasPrefix(info.Name(), ".") {
 			return filepath.SkipDir
 		}
@@ -49,8 +47,57 @@ func Scan(path string) ([]*FileInfo, error) {
 	return files, nil
 }
 
-func FindLinks(files []*FileInfo, cfg Config) ([]*FileRef, error) {
+// SearchMode controls which algorithm FindLinks uses.
+type SearchMode string
+
+const (
+	SearhModeCachedRegex SearchMode = "cached-regex"
+	SearhModeAhoCorasick SearchMode = "aho-corasick"
+	SearhModeAuto        SearchMode = "auto"
+)
+
+// SearchConfig extends Config with algorithm selection.
+type SearchConfig struct {
+	Config
+	SearchMode SearchMode
+}
+
+// DefaultSearchConfig returns the default configuration with auto mode.
+func DefaultSearchConfig() SearchConfig {
+	return SearchConfig{
+		Config:     DefaultConfig(),
+		SearchMode: SearhModeAuto,
+	}
+}
+
+// SearchModeAuto checks if Aho-Corasick is likely to be faster
+// based on vault size and returns the appropriate mode.
+func SearchModeAuto(vaultSize int, patternCount int) SearchMode {
+	if patternCount > 100 && vaultSize > 1000 {
+		return SearhModeAhoCorasick
+	}
+	return SearhModeCachedRegex
+}
+
+// FindLinks finds and replaces links in file contents.
+func FindLinks(files []*FileInfo, cfg SearchConfig) ([]*FileRef, error) {
+	if cfg.SearchMode == SearhModeAuto {
+		cfg.SearchMode = SearchModeAuto(len(files), len(files))
+	}
+
+	switch cfg.SearchMode {
+	case SearhModeAhoCorasick:
+		return findLinksAhoCorasick(files, cfg)
+	default:
+		return findLinksCachedRegex(files, cfg)
+	}
+}
+
+// findLinksCachedRegex uses pre-compiled regex matching for link detection.
+func findLinksCachedRegex(files []*FileInfo, cfg SearchConfig) ([]*FileRef, error) {
 	results := make([]*FileRef, 0)
+	compiledPatterns := make(map[string]*regexp.Regexp)
+
 	for _, f := range files {
 		content, err := os.ReadFile(f.Path)
 		if err != nil {
@@ -62,22 +109,85 @@ func FindLinks(files []*FileInfo, cfg Config) ([]*FileRef, error) {
 		}
 		baseName := string(f.Name)
 
-		// Skip filenames matching date patterns
 		if cfg.ExcludeDates {
 			if dateRegex := regexp.MustCompile(cfg.DatePattern); dateRegex.MatchString(baseName) {
 				continue
 			}
 		}
 
-		// Sanitize baseName for regex: ensure valid UTF-8
 		safeBaseName := sanitizeNameForRegex(baseName)
+		if _, exists := compiledPatterns[safeBaseName]; !exists {
+			compiledPatterns[safeBaseName] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
+		}
 
-		pattern := regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
+		pattern := compiledPatterns[safeBaseName]
 		if pattern.MatchString(newContent) {
 			replacement := "[[" + safeBaseName + "]]"
 			newContent = pattern.ReplaceAllString(newContent, replacement)
 			results = append(results, &FileRef{Path: f.Path, Name: string(f.Name), Content: []byte(newContent)})
 		}
+	}
+	return results, nil
+}
+
+// findLinksAhoCorasick uses the Aho-Corasick algorithm for multi-pattern search.
+func findLinksAhoCorasick(files []*FileInfo, cfg SearchConfig) ([]*FileRef, error) {
+	results := make([]*FileRef, 0)
+
+	// Collect all unique filenames and build AC automaton.
+	patterns := make([]string, 0, len(files))
+	for _, f := range files {
+		baseName := string(f.Name)
+		if cfg.ExcludeDates {
+			if dateRegex := regexp.MustCompile(cfg.DatePattern); dateRegex.MatchString(baseName) {
+				continue
+			}
+		}
+		pattern := sanitizeNameForRegex(baseName)
+		patterns = append(patterns, pattern)
+	}
+
+	if len(patterns) == 0 {
+		return results, nil
+	}
+
+	ac := NewAhoCorasick(patterns)
+
+	for _, f := range files {
+		content, err := os.ReadFile(f.Path)
+		if err != nil {
+			return nil, err
+		}
+		newContent := string(content)
+		if len(newContent) == 0 {
+			continue
+		}
+		baseName := string(f.Name)
+
+		if cfg.ExcludeDates {
+			if dateRegex := regexp.MustCompile(cfg.DatePattern); dateRegex.MatchString(baseName) {
+				continue
+			}
+		}
+
+		safeBaseName := sanitizeNameForRegex(baseName)
+
+		// Search for all patterns in one pass.
+		matches := ac.Search(newContent)
+		if len(matches) == 0 {
+			continue
+		}
+
+// Replace the first matching pattern.
+	for range matches {
+		pattern := safeBaseName
+		replacement := "[[" + pattern + "]]"
+		patternRegex := regexp.MustCompile("(?i)" + regexp.QuoteMeta(pattern) + "\\b")
+		newContent = patternRegex.ReplaceAllString(newContent, replacement)
+		break
+	}
+
+		results = append(results, &FileRef{Path: f.Path, Name: string(f.Name), Content: []byte(newContent)})
 	}
 	return results, nil
 }
@@ -91,8 +201,6 @@ func WriteFile(dryRun bool, path string, content []byte) error {
 	return nil
 }
 
-// sanitizeNameForRegex sanitizes a name string for use in regex patterns.
-// Non-UTF-8 bytes are replaced with underscores to prevent regex compilation panics.
 func sanitizeNameForRegex(name string) string {
 	var out []rune
 	for _, r := range name {

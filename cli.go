@@ -57,12 +57,9 @@ func main() {
 		os.Exit(1)
 	}
 
-	cfg := pkg.Config{
-		ExcludeDates: excludeDates,
-		DatePattern:  datePattern,
-	}
-	if cfg.DatePattern == "" {
-		cfg.DatePattern = "\\d{4}-\\d{2}-\\d{2}"
+	cfg := pkg.SearchConfig{Config: pkg.Config{ExcludeDates: excludeDates, DatePattern: datePattern}}
+	if cfg.Config.DatePattern == "" {
+		cfg.Config.DatePattern = "\\d{4}-\\d{2}-\\d{2}"
 	}
 
 	refs, err := pkg.FindLinks(files, cfg)

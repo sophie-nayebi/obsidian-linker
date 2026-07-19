@@ -100,7 +100,7 @@ type linkTestCase struct {
 	name         string
 	filename     string
 	content      string
-	config       Config
+	config       SearchConfig
 	expectedRefs int
 	expectedLink string // pattern to search for in results
 	shouldSkipLink bool
@@ -112,7 +112,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "exact match replacement",
 			filename:     "note1.md",
 			content:      "# Testing\nSee note1 and docs guide",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 1,
 			expectedLink: "[[note1]]",
 			shouldSkipLink: false,
@@ -121,7 +121,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "no match when content has no reference",
 			filename:     "README.md",
 			content:      "# No links here",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 0,
 			expectedLink: "",
 			shouldSkipLink: true,
@@ -130,7 +130,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "case insensitive matching",
 			filename:     "Note1.txt",
 			content:      "# Note\nSee NOTe1 for info and NoteOne",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 1,
 			expectedLink: "[[Note1]]",
 			shouldSkipLink: false,
@@ -139,7 +139,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "empty content file is skipped",
 			filename:     "empty.md",
 			content:      "",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 0,
 			expectedLink: "",
 			shouldSkipLink: true,
@@ -148,17 +148,17 @@ func TestFindLinks(t *testing.T) {
 			name:         "exclude dates when enabled",
 			filename:     "note1.txt",
 			content:      "# Reference\nCheck note1 and guide\nSee 2026-07-17 for date",
-			config:       Config{ExcludeDates: true, DatePattern: "\\d{4}-\\d{2}-\\d{2}"},
+			config:       SearchConfig{Config: Config{ExcludeDates: true, DatePattern: "\\d{4}-\\d{2}-\\d{2}"}},
 			expectedRefs: 1,
 			expectedLink: "[[note1]]",
 			shouldSkipLink: false,
 		},
-		{
+{
 			name:         "custom date pattern excludes only matching patterns",
 			filename:     "note1.txt",
 			content:      "# Reference\nCheck note1 and guide\nSee 2026-07-17, 20260717, and 2026/07/17 for dates",
-			config:       Config{ExcludeDates: true, DatePattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
-			expectedRefs: 1, // only note1 matches (filename-based matching)
+			config:       SearchConfig{Config: Config{ExcludeDates: true, DatePattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}},
+			expectedRefs: 1,
 			expectedLink: "[[note1]]",
 			shouldSkipLink: false,
 		},
@@ -166,7 +166,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "dates are NOT excluded by default",
 			filename:     "2026-07-17.txt",
 			content:      "# See 2026-07-17 for dates",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 1,
 			expectedLink: "[[2026-07-17]]",
 			shouldSkipLink: false,
@@ -175,7 +175,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "multiple_occurrences_replaced_in_one_file",
 			filename:     "note1.md",
 			content:      "# Multiple\nSee note1 and note1 again\nAlso see note1 third time",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 1,
 			expectedLink: "[[note1]]",
 			shouldSkipLink: false,
@@ -184,7 +184,7 @@ func TestFindLinks(t *testing.T) {
 			name:         "no link when filename has special chars that regex escapes",
 			filename:     "note-v1.md",
 			content:      "# Test\nSee note-v1 for info",
-			config:       DefaultConfig(),
+			config:       DefaultSearchConfig(),
 			expectedRefs: 1,
 			expectedLink: "[[note-v1]]",
 			shouldSkipLink: false,
@@ -281,7 +281,7 @@ func TestFindLinksWithRegex(t *testing.T) {
 			os.WriteFile(filepath.Join(tmpDir, tc.filename), []byte(tc.content), 0644)
 
 			files, _ := Scan(tmpDir)
-			refs, err := FindLinks(files, DefaultConfig())
+			refs, err := FindLinks(files, DefaultSearchConfig())
 			if err != nil {
 				t.Fatalf("FindLinks failed: %v", err)
 			}
@@ -315,10 +315,7 @@ func TestFindLinksCustomConfig(t *testing.T) {
 
 		files, _ := Scan(tmpDir)
 
-		cfg := Config{
-			ExcludeDates: true,
-			DatePattern:  "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-		}
+		cfg := SearchConfig{Config: Config{ExcludeDates: true, DatePattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}}
 		refs, err := FindLinks(files, cfg)
 		if err != nil {
 			t.Fatalf("FindLinks failed: %v", err)
@@ -430,7 +427,7 @@ func TestFindLinksReadError(t *testing.T) {
 	defer func() { os.Chmod(filepath.Join(tmpDir, "note.txt"), 0644) }()
 
 	files, _ := Scan(tmpDir)
-	_, err := FindLinks(files, DefaultConfig())
+	_, err := FindLinks(files, DefaultSearchConfig())
 	if err == nil {
 		t.Error("Expected error when reading file with no permissions")
 	}
@@ -444,7 +441,7 @@ func TestFindLinksMultipleFilesWithSameName(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "note2.md"), []byte("See shared and note1"), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) != 1 {
 		t.Errorf("Expected 1 ref, got %d", len(refs))
@@ -464,7 +461,7 @@ func TestFindLinksMultipleReplacementsInOneFile(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "main.md"), []byte("See ref twice and ref again"), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) < 1 {
 		t.Fatal("Expected refs found")
@@ -489,7 +486,7 @@ func TestFindLinksSpecialCharacters(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "file-v1.2.md"), []byte("Reference file-v1.2"), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) == 0 {
 		t.Fatal("No refs found")
@@ -509,7 +506,7 @@ func TestFindLinksBoundaryWords(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "word.md"), []byte("word\nword\nword "), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) == 0 {
 		t.Fatal("No refs found")
@@ -529,7 +526,7 @@ func TestFindLinksWhitespaceAroundMatches(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "word.md"), []byte(" See word in content "), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) == 0 {
 		t.Fatal("No refs found")
@@ -548,7 +545,7 @@ func TestFindLinksWithNonUTF8(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "utf8-note.md"), []byte("see utf8-note for content"), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) != 1 {
 		t.Fatalf("Expected 1 ref, got %d", len(refs))
@@ -567,7 +564,7 @@ func TestFindLinksWhitespaceInFilename(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "content.txt"), []byte("See content"), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) < 1 {
 		t.Fatal("Expected refs found")
@@ -591,7 +588,7 @@ func TestFindLinksFileNotFoundError(t *testing.T) {
 	os.WriteFile(filepath.Join(tmpDir, "empty.txt"), []byte(""), 0644)
 
 	files, _ := Scan(tmpDir)
-	refs, _ := FindLinks(files, DefaultConfig())
+	refs, _ := FindLinks(files, DefaultSearchConfig())
 
 	if len(refs) != 0 {
 		t.Errorf("Expected no refs for empty file, got %d", len(refs))
