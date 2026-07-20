@@ -31,7 +31,7 @@ func TestIntegrationScanAndFindLinks(t *testing.T) {
 		t.Error("Expected files to be found")
 	}
 
-	refs, err := pkg.FindLinks(files, pkg.DefaultConfig())
+	refs, err := pkg.FindLinks(files, pkg.DefaultSearchConfig())
 	if err != nil {
 		t.Fatalf("FindLinks failed: %v", err)
 	}
@@ -68,7 +68,7 @@ func TestIntegrationNestedDirectories(t *testing.T) {
 		t.Errorf("Expected at least 3 files in nested structure, got %d", len(files))
 	}
 
-	refs, _ := pkg.FindLinks(files, pkg.DefaultConfig())
+	refs, _ := pkg.FindLinks(files, pkg.DefaultSearchConfig())
 	if len(refs) == 0 {
 		t.Error("Expected file with links in deep.md")
 	}
@@ -81,7 +81,7 @@ func TestIntegrationFindLinksNoChanges(t *testing.T) {
 os.WriteFile(filepath.Join(tmpDir, "README.md"), []byte("# Simple File\nJust text here"), 0644)
 
 	files, _ := pkg.Scan(tmpDir)
-	refs, _ := pkg.FindLinks(files, pkg.DefaultConfig())
+	refs, _ := pkg.FindLinks(files, pkg.DefaultSearchConfig())
 
 	if len(refs) != 0 {
 		t.Errorf("Expected no files with links when content has no references")
@@ -105,7 +105,7 @@ if len(files) == 0 {
 		t.Error("No files found")
 	}
 
-	refs, _ := pkg.FindLinks(files, pkg.DefaultConfig())
+	refs, _ := pkg.FindLinks(files, pkg.DefaultSearchConfig())
 	if len(refs) == 0 {
 		t.Error("Expected at least one file with links")
 	}
@@ -155,7 +155,7 @@ func TestIntegrationCompleteWorkflow(t *testing.T) {
 		t.Errorf("Expected at least 4 files in workflow test")
 	}
 
-	refs, err := pkg.FindLinks(files, pkg.DefaultConfig())
+	refs, err := pkg.FindLinks(files, pkg.DefaultSearchConfig())
 	if err != nil {
 		t.Fatalf("FindLinks failed: %v", err)
 	}

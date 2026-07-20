@@ -129,7 +129,6 @@ func benchmarkCachedRegexLinks(b *testing.B, vaultDir string, filenames []string
 }
 
 // benchmarkCachedRegexN2 is the same as CachedRegex but explicitly names the N2 approach.
-// This is included so the inline regex can also do N2 work.
 func benchmarkCachedRegexN2(b *testing.B, vaultDir string, filenames []string) {
 	files, err := Scan(vaultDir)
 	if err != nil {
@@ -163,39 +162,48 @@ func benchmarkCachedRegexN2(b *testing.B, vaultDir string, filenames []string) {
 	}
 }
 
-// benchmarkFullFindLinksInlineN2 runs the inline approach with N² work (checks all N patterns per file).
-// This simulates the scenario where we check every pattern against every file's content.
-func benchmarkFullFindLinksInlineN2(b *testing.B, vaultDir string, filenames []string) {
-	files, err := Scan(vaultDir)
-	if err != nil {
-		b.Fatalf("Scan failed: %v", err)
-	}
+// --- Integration Benchmarks: Tiny Vault (~20 files, each references all 20) ---
 
-	// Compile all patterns ONCE (cached)
-	compiledPatterns := make([]*regexp.Regexp, len(filenames))
-	for i, fn := range filenames {
-		safeName := sanitizeNameForRegex(fn)
-		compiledPatterns[i] = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeName) + "\\b")
-	}
+func BenchmarkIntegration_TinyVault_20Files(b *testing.B) {
+	testDir := b.TempDir()
+	numFiles := 20
+	contentPerFile := 512 // bytes
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for _, f := range files {
-			content, err := os.ReadFile(f.Path)
-			if err != nil {
-				continue
-			}
-			newContent := string(content)
-			if len(newContent) == 0 {
-				continue
-			}
+	filenames := setupBenchmarkVault(b, testDir, numFiles, contentPerFile)
 
-			// Check ALL N patterns against this file — N² total work
-			for _, p := range compiledPatterns {
-				p.MatchString(newContent)
-			}
-		}
-	}
+	b.Run("AhoCorasick", func(b *testing.B) {
+		benchmarkAhoCorasickLinks(b, testDir, filenames)
+	})
+
+	b.Run("CachedRegex", func(b *testing.B) {
+		benchmarkCachedRegexLinks(b, testDir, filenames)
+	})
+
+	b.Run("CachedRegex_N2", func(b *testing.B) {
+		benchmarkCachedRegexN2(b, testDir, filenames)
+	})
+}
+
+// --- Integration Benchmarks: Small Vault (~50 files, each references all 50) ---
+
+func BenchmarkIntegration_SmallVault_50Files(b *testing.B) {
+	testDir := b.TempDir()
+	numFiles := 50
+	contentPerFile := 512 // bytes
+
+	filenames := setupBenchmarkVault(b, testDir, numFiles, contentPerFile)
+
+	b.Run("AhoCorasick", func(b *testing.B) {
+		benchmarkAhoCorasickLinks(b, testDir, filenames)
+	})
+
+	b.Run("CachedRegex", func(b *testing.B) {
+		benchmarkCachedRegexLinks(b, testDir, filenames)
+	})
+
+	b.Run("CachedRegex_N2", func(b *testing.B) {
+		benchmarkCachedRegexN2(b, testDir, filenames)
+	})
 }
 
 // --- Integration Benchmarks: Small Vault (~100 files, each references all 100) ---
