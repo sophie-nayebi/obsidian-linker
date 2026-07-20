@@ -37,7 +37,7 @@ func (ac *AhoCorasick) insert(pattern string, index int) {
 }
 
 func (ac *AhoCorasick) buildFailFunctions() {
-	queue := make([]*ACNode, 0, len(ac.root.next))
+	var queue []*ACNode
 	for _, child := range ac.root.next {
 		child.fail = ac.root
 		queue = append(queue, child)
@@ -49,16 +49,18 @@ func (ac *AhoCorasick) buildFailFunctions() {
 			queue = append(queue, child)
 			failNode := current.fail
 			for failNode != ac.root {
-				if _, ok := failNode.next[c]; ok {
-					child.fail = failNode.next[c]
+				if failNext, ok := failNode.next[c]; ok {
+					child.fail = failNext
 					break
 				}
 				failNode = failNode.fail
 			}
-			if _, ok := ac.root.next[c]; ok {
-				child.fail = ac.root.next[c]
-			} else {
-				child.fail = ac.root
+			if child.fail == nil || child.fail == ac.root {
+				if _, ok := ac.root.next[c]; ok {
+					child.fail = ac.root.next[c]
+				} else {
+					child.fail = ac.root
+				}
 			}
 			if child.fail.output >= 0 {
 				child.output = child.fail.output
@@ -76,15 +78,11 @@ func (ac *AhoCorasick) Search(text string) [][]int {
 	node := ac.root
 	for i := 0; i < len(text); i++ {
 		for node != ac.root {
-			if _, ok := node.next[text[i]]; ok {
+			if next, ok := node.next[text[i]]; ok {
+				node = next
 				break
 			}
 			node = node.fail
-		}
-		if _, ok := node.next[text[i]]; ok {
-			node = node.next[text[i]]
-		} else {
-			node = ac.root
 		}
 		n := node
 		for n != nil && n.output >= 0 {
@@ -92,9 +90,9 @@ func (ac *AhoCorasick) Search(text string) [][]int {
 			pattern := ac.patterns[idx]
 			patternLen := len(pattern)
 
-	// Check word boundaries: before and after the pattern
-		start := i - patternLen + 1
-		end := i
+		// Check word boundaries: before and after the pattern
+			start := i - patternLen + 1
+			end := i
 
 		if isWordBoundary(text, start, patternLen, true) && isWordBoundary(text, end+1, patternLen, false) {
 				results = append(results, []int{idx})

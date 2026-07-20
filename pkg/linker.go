@@ -24,20 +24,23 @@ func DefaultConfig() Config {
 
 func Scan(path string) ([]*FileInfo, error) {
 	files := make([]*FileInfo, 0)
-	err := filepath.Walk(path, func(p string, info os.FileInfo, err error) error {
+	err := filepath.WalkDir(path, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
 		}
 		if p == path {
 			return nil
 		}
-		if strings.HasPrefix(info.Name(), ".") {
+		if strings.HasPrefix(d.Name(), ".") {
 			return filepath.SkipDir
 		}
-		if info.IsDir() {
-			return nil
-		}
-		baseName := strings.TrimSuffix(info.Name(), filepath.Ext(info.Name()))
+		baseName := strings.TrimSuffix(d.Name(), filepath.Ext(d.Name()))
 		files = append(files, &FileInfo{Path: p, Name: baseName})
 		return nil
 	})
@@ -128,6 +131,9 @@ func findLinksCachedRegex(files []*FileInfo, cfg SearchConfig) ([]*FileRef, erro
 	return results, nil
 }
 
+// cachedRegexes caches compiled regexes to avoid recompilation.
+var cachedRegexes = make(map[string]*regexp.Regexp)
+
 // findLinksAhoCorasick uses the Aho-Corasick algorithm for multi-pattern search.
 func findLinksAhoCorasick(files []*FileInfo, cfg SearchConfig) ([]*FileRef, error) {
 	results := make([]*FileRef, 0)
@@ -196,7 +202,11 @@ func findLinksAhoCorasick(files []*FileInfo, cfg SearchConfig) ([]*FileRef, erro
 
 		// Replace all occurrences of this pattern with the link (case-insensitive).
 		replacement := "[[" + safeBaseName + "]]"
-		patternRegex := regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
+		patternRegex := cachedRegexes[safeBaseName]
+		if patternRegex == nil {
+			patternRegex = regexp.MustCompile("(?i)" + regexp.QuoteMeta(safeBaseName) + "\\b")
+			cachedRegexes[safeBaseName] = patternRegex
+		}
 		newContent = patternRegex.ReplaceAllString(newContent, replacement)
 
 		results = append(results, &FileRef{Path: f.Path, Name: string(f.Name), Content: []byte(newContent)})
